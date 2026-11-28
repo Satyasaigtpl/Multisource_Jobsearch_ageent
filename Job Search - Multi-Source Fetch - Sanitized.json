@@ -1,0 +1,466 @@
+{
+  "name": "Job Search - Multi-Source Fetch",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "job_titles"
+            },
+            {
+              "name": "location"
+            }
+          ]
+        }
+      },
+      "id": "3c9dda8c-811c-44d2-9b95-e7b41c256d5c",
+      "name": "Receive Search Request",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json || {};\nconst defaults = ['Data Analyst','IT Business Analyst','Junior IT Project Manager','Junior Technical Project Manager','IT Operations','Research Associate Computer Vision','Computer Vision Engineer'];\nconst raw = String(input.job_titles || '').split(/[,;\\n]+/).map(s => s.trim()).filter(Boolean);\nconst titles = raw.length ? raw : defaults;\nconst location = String(input.location || 'Deutschland').trim();\nreturn titles.map(category => ({ json: { category, search_term: category.replace(/\\bjunior\\b/ig, '').replace(/\\s+/g, ' ').trim(), location } }));"
+      },
+      "id": "85049c77-a47b-4212-a573-47a97205be02",
+      "name": "Prepare Search Titles",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        272,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v6/jobs",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "was",
+              "value": "={{ $json.search_term }}"
+            },
+            {
+              "name": "wo",
+              "value": "={{ $json.location }}"
+            },
+            {
+              "name": "angebotsart",
+              "value": "1"
+            },
+            {
+              "name": "veroeffentlichtseit",
+              "value": "7"
+            },
+            {
+              "name": "size",
+              "value": "25"
+            },
+            {
+              "name": "page",
+              "value": "1"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ \"jobboerse-jobsuche\" }}"
+            },
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "7e0b8180-1b70-4224-850f-b6e917f1ebf9",
+      "name": "Search Arbeitsagentur",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        496,
+        128
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://remotive.com/api/remote-jobs",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "search",
+              "value": "={{ $('Prepare Search Titles').item.json.search_term }}"
+            },
+            {
+              "name": "limit",
+              "value": "20"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "a4a599e7-ecb2-4728-ad7d-14a13b464524",
+      "name": "Search Remotive",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        720,
+        128
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://jobicy.com/api/jobs",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "tag",
+              "value": "={{ $('Prepare Search Titles').item.json.search_term }}"
+            },
+            {
+              "name": "count",
+              "value": "30"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "aaaa8579-36c4-4e4e-a755-f828d87285ac",
+      "name": "Search Jobicy",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        944,
+        128
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "MapSearch",
+        "operation": "search",
+        "query": "={{ $('Prepare Search Titles').item.json.search_term }} entry level job Germany careers apply -site:linkedin.com -site:indeed.com -site:indeed.de -site:stepstone.de -site:glassdoor.de -site:kununu.com",
+        "limit": 10,
+        "tbs": "qdr:w",
+        "requestOptions": {}
+      },
+      "id": "80264904-5082-4198-84be-6cbd0de69455",
+      "name": "Search Company Career Sites",
+      "type": "@mendable/n8n-nodes-firecrawl.firecrawl",
+      "typeVersion": 1,
+      "position": [
+        1168,
+        320
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "MapSearch",
+        "operation": "search",
+        "query": "={{ $('Prepare Search Titles').item.json.search_term }} job Germany (site:kununu.com OR site:glassdoor.de)",
+        "limit": 10,
+        "tbs": "qdr:w",
+        "requestOptions": {}
+      },
+      "id": "6de004a7-91ff-4b20-910f-9375058cc2d1",
+      "name": "Search Kununu and Glassdoor",
+      "type": "@mendable/n8n-nodes-firecrawl.firecrawl",
+      "typeVersion": 1,
+      "position": [
+        1392,
+        320
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "MapSearch",
+        "operation": "search",
+        "query": "={{ $('Prepare Search Titles').item.json.search_term }} job Germany (site:stepstone.de/stellenangebote OR site:xing.com/jobs)",
+        "limit": 10,
+        "tbs": "qdr:w",
+        "requestOptions": {}
+      },
+      "id": "f01098e2-9d98-41f1-9c19-a9cbccc349ba",
+      "name": "Search StepStone and XING",
+      "type": "@mendable/n8n-nodes-firecrawl.firecrawl",
+      "typeVersion": 1,
+      "position": [
+        1616,
+        320
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://www.arbeitnow.com/api/job-board-api",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "1474e974-584b-4ca5-8677-c359296d7925",
+      "name": "Fetch Arbeitnow Feed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1392,
+        128
+      ],
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://remoteok.com/api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (n8n job search assistant)"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "6379acd8-1d25-44af-8ada-065ffd2dc2a4",
+      "name": "Fetch RemoteOK Feed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1616,
+        128
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "job_postings"
+        },
+        "returnAll": true
+      },
+      "id": "f37f8c8f-a852-4522-b4cb-98f7f272555b",
+      "name": "Get Seen Jobs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        800,
+        128
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "function safe(name) { try { return $(name).all().map(i => i.json || {}); } catch (e) { return []; } }\nfunction clean(s, n) { return String(s || '').replace(/<[^>]*>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ').replace(/\\s+/g, ' ').trim().slice(0, n || 280); }\nconst titles = safe('Prepare Search Titles');\nconst ba = safe('Search Arbeitsagentur');\nconst remotive = safe('Search Remotive');\nconst jobicy = safe('Search Jobicy');\nconst webCareer = safe('Search Company Career Sites');\nconst webReview = safe('Search Kununu and Glassdoor');\nconst webBoards = safe('Search StepStone and XING');\nconst arbeitnowRaw = safe('Fetch Arbeitnow Feed');\nconst remoteokRaw = safe('Fetch RemoteOK Feed');\nconst seen = new Set(safe('Get Seen Jobs').map(r => r.job_key).filter(Boolean));\nconst SENIOR = /\\b(senior|sr\\.?|lead|principal|head of|director|staff engineer|vp|chief|werkstudent|working student|praktikum|praktikant|internship|intern|ausbildung|trainee)\\b/i;\nconst GERMAN = /(flie(ß|ss)end(e)? deutsch|verhandlungssicher|muttersprach|native german|fluent german|german \\(?c1|deutsch \\(?c1|c2|sehr gute deutschkenntnisse|excellent german)/i;\nconst GEO_OK = /(germany|deutschland|europe|\\beu\\b|emea|worldwide|anywhere|global|berlin|munich|münchen|hamburg|frankfurt|cologne|köln)/i;\nconst GEO_BAD = /(us only|usa only|united states only|canada only|uk only|latam only|americas only)/i;\nconst STOP = new Set(['junior','it','and','the','of','for']);\nfunction words(cat) { return cat.toLowerCase().split(/\\s+/).filter(w => w.length > 2 && !STOP.has(w)); }\nfunction matchesCategory(title, cat) { const t = String(title || '').toLowerCase(); const ws = words(cat); if (!ws.length) return false; const hits = ws.filter(w => t.includes(w)).length; return hits >= Math.min(2, ws.length); }\nconst all = [];\nfunction push(job) { if (!job.title || !job.url) return; if (SENIOR.test(job.title)) return; all.push(job); }\ntitles.forEach((t, i) => {\n  const cat = t.category;\n  const baRes = ba[i] || {};\n  (baRes.ergebnisliste || baRes.stellenangebote || []).forEach(j => { const ref = j.referenznummer || j.refnr; const locs = (j.stellenlokationen || []).map(l => (l.adresse || {}).ort).filter(Boolean); const loc = locs.length ? locs.slice(0, 3).join(', ') : (((j.arbeitsort || {}).ort) || 'Deutschland'); push({ category: cat, source: 'arbeitsagentur', job_key: 'ba:' + ref, title: j.stellenangebotsTitel || j.titel || j.hauptberuf || j.beruf, company: j.firma || j.arbeitgeber, location: loc + (j.homeofficemoeglich ? ' (Homeoffice possible)' : ''), url: j.externeURL || j.externeUrl || ('https://www.arbeitsagentur.de/jobsuche/jobdetail/' + ref), posted: j.datumErsteVeroeffentlichung || j.aktuelleVeroeffentlichungsdatum || '', snippet: clean((j.alleBerufe || [j.hauptberuf || j.beruf]).join(', '), 160), remote: !!j.homeofficemoeglich }); });\n  ((remotive[i] || {}).jobs || []).forEach(j => { if (!matchesCategory(j.title, cat)) return; const loc = j.candidate_required_location || ''; if (loc && (!GEO_OK.test(loc) || GEO_BAD.test(loc))) return; push({ category: cat, source: 'remotive', job_key: 'remotive:' + j.id, title: j.title, company: j.company_name, location: loc || 'Remote', url: j.url, posted: j.publication_date, snippet: clean(j.description), remote: true }); });\n  ((jobicy[i] || {}).jobs || []).forEach(j => { if (!matchesCategory(j.jobTitle, cat)) return; const loc = j.jobGeo || ''; if (loc && (!GEO_OK.test(loc) || GEO_BAD.test(loc))) return; push({ category: cat, source: 'jobicy', job_key: 'jobicy:' + j.id, title: j.jobTitle, company: j.companyName, location: loc || 'Remote', url: j.url, posted: j.pubDate || '', snippet: clean(j.jobExcerpt || j.jobDescription), remote: true, level: j.jobLevel || '' }); });\n  [[webCareer[i], 'company_site'], [webReview[i], 'review_site'], [webBoards[i], 'job_board']].forEach(([r, kind]) => { const d = (r || {}).data !== undefined ? r.data : r; const list = Array.isArray(d) ? d : (Array.isArray((d || {}).web) ? d.web : (Array.isArray((r || {}).web) ? r.web : [])); list.forEach(w => { const url = w.url || ''; let host = ''; try { host = new URL(url).hostname.replace(/^www\\./, ''); } catch (e) { return; } if (/linkedin\\.|indeed\\./.test(host)) return; if (kind !== 'job_board' && /stepstone\\.|xing\\./.test(host)) return; if (kind === 'job_board' && !/stepstone\\.de\\/stellenangebote|xing\\.com\\/jobs\\//.test(url)) return; const t = w.title || (w.metadata || {}).title || ''; if (!matchesCategory(t, cat)) return; const src = /kununu/.test(host) ? 'kununu' : (/glassdoor/.test(host) ? 'glassdoor' : (/stepstone/.test(host) ? 'stepstone' : (/xing/.test(host) ? 'xing' : 'web:' + host))); const company = kind === 'company_site' ? host.split('.').slice(-2, -1)[0] || host : ''; push({ category: cat, source: src, job_key: 'web:' + url.split('?')[0], title: t.split(/ [|\\-–] /)[0], company: company, location: 'Germany (check posting)', url: url, posted: '', snippet: clean(w.description || (w.metadata || {}).description), remote: false }); }); });\n  const arbeitnow = arbeitnowRaw.flatMap(r => Array.isArray(r.data) ? r.data : []);\n  arbeitnow.filter(j => matchesCategory(j.title, cat) && !/arbeitnow\\.(fr|nl|es|it)\\//.test(String(j.url || ''))).forEach(j => push({ category: cat, source: 'arbeitnow', job_key: 'arbeitnow:' + j.slug, title: j.title, company: j.company_name, location: j.location || (j.remote ? 'Remote' : ''), url: j.url, posted: j.created_at ? new Date(j.created_at * 1000).toISOString().slice(0, 10) : '', snippet: clean(j.description), remote: !!j.remote }));\n  remoteokRaw.filter(j => j.id && j.position && matchesCategory(j.position, cat)).forEach(j => { const loc = j.location || ''; if (loc && (!GEO_OK.test(loc) || GEO_BAD.test(loc))) return; push({ category: cat, source: 'remoteok', job_key: 'remoteok:' + j.id, title: j.position, company: j.company, location: loc || 'Remote', url: j.url, posted: j.date || '', snippet: clean(j.description), remote: true }); });\n});\nconst dedupe = new Set();\nconst fresh = [];\nfor (const j of all) {\n  const k2 = (String(j.title).toLowerCase() + '|' + String(j.company || '').toLowerCase()).replace(/\\s+/g, ' ');\n  if (seen.has(j.job_key) || dedupe.has(j.job_key) || dedupe.has(k2)) continue;\n  dedupe.add(j.job_key); dedupe.add(k2);\n  j.german_level_warning = GERMAN.test(j.snippet || '');\n  j.location = clean(j.location, 80); j.company = clean(j.company, 80); j.title = clean(j.title, 140);\n  fresh.push(j);\n}\nconst byCat = {};\nfor (const j of fresh) { (byCat[j.category] = byCat[j.category] || []).push(j); }\nconst jobs = [];\nconst counts = {};\nObject.keys(byCat).forEach(cat => { const list = byCat[cat].sort((a, b) => String(b.posted).localeCompare(String(a.posted))).slice(0, 20); counts[cat] = list.length; jobs.push(...list); });\nconst sourceStatus = { arbeitsagentur: ba.length, remotive: remotive.length, jobicy: jobicy.length, company_sites: webCareer.filter(r => !r.error).length, kununu_glassdoor: webReview.filter(r => !r.error).length, stepstone_xing: webBoards.filter(r => !r.error).length, arbeitnow: arbeitnowRaw.length, remoteok: remoteokRaw.length };\nreturn [{ json: { generated_at: new Date().toISOString(), categories: titles.map(t => t.category), candidates_per_category: counts, total_candidates: jobs.length, already_seen_skipped: seen.size, source_status: sourceStatus, jobs } }];"
+      },
+      "id": "dd24ebb8-b473-4183-bd18-ff628ffb9581",
+      "name": "Build Candidate List",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        128
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Receive Search Request": {
+      "main": [
+        [
+          {
+            "node": "Prepare Search Titles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Search Titles": {
+      "main": [
+        [
+          {
+            "node": "Search Arbeitsagentur",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Arbeitsagentur": {
+      "main": [
+        [
+          {
+            "node": "Search Remotive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Remotive": {
+      "main": [
+        [
+          {
+            "node": "Search Jobicy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Jobicy": {
+      "main": [
+        [
+          {
+            "node": "Search Company Career Sites",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Company Career Sites": {
+      "main": [
+        [
+          {
+            "node": "Search Kununu and Glassdoor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Kununu and Glassdoor": {
+      "main": [
+        [
+          {
+            "node": "Search StepStone and XING",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search StepStone and XING": {
+      "main": [
+        [
+          {
+            "node": "Fetch Arbeitnow Feed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Arbeitnow Feed": {
+      "main": [
+        [
+          {
+            "node": "Fetch RemoteOK Feed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch RemoteOK Feed": {
+      "main": [
+        [
+          {
+            "node": "Get Seen Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Seen Jobs": {
+      "main": [
+        [
+          {
+            "node": "Build Candidate List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "",
+  "meta": {},
+  "nodeGroups": [
+    {
+      "id": "d6bb6d93-223c-4c7d-8199-27bbe2366cb8",
+      "name": "Query job platforms",
+      "nodeIds": [
+        "85049c77-a47b-4212-a573-47a97205be02",
+        "7e0b8180-1b70-4224-850f-b6e917f1ebf9",
+        "a4a599e7-ecb2-4728-ad7d-14a13b464524",
+        "aaaa8579-36c4-4e4e-a755-f828d87285ac",
+        "80264904-5082-4198-84be-6cbd0de69455",
+        "6de004a7-91ff-4b20-910f-9375058cc2d1",
+        "f01098e2-9d98-41f1-9c19-a9cbccc349ba",
+        "1474e974-584b-4ca5-8677-c359296d7925",
+        "6379acd8-1d25-44af-8ada-065ffd2dc2a4"
+      ],
+      "description": "Runs each title on Arbeitsagentur, StepStone, XING, Kununu, Glassdoor, career sites and remote job boards"
+    },
+    {
+      "id": "974e4bf2-e9ba-401d-b7a0-59a615a1581a",
+      "name": "Shortlist new candidates",
+      "nodeIds": [
+        "f37f8c8f-a852-4522-b4cb-98f7f272555b",
+        "dd24ebb8-b473-4183-bd18-ff628ffb9581"
+      ],
+      "description": "Skips jobs already sent before, drops senior/intern roles, dedupes and keeps up to 20 fresh candidates per title"
+    }
+  ],
+  "id": "",
+  "tags": []
+}
